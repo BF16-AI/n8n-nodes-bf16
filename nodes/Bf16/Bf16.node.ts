@@ -1,9 +1,71 @@
 import type {
   IExecuteFunctions,
+  ILoadOptionsFunctions,
   INodeExecutionData,
+  INodePropertyOptions,
   INodeType,
   INodeTypeDescription,
 } from 'n8n-workflow';
+
+const FALLBACK_MODEL_OPTIONS: INodePropertyOptions[] = [
+  {
+    name: 'DeepSeek V4.1 Flash 1214 (1M, Vision, $0.24/$0.90)',
+    value: 'deepseek/deepseek-v4.1-flash-uncensored',
+  },
+  {
+    name: 'DeepSeek V4.1 Flash Fast (1M, Vision, $0.28/$1.12)',
+    value: 'deepseek/deepseek-v4.1-flash-uncensored-fast',
+  },
+  {
+    name: 'DeepSeek V4.1 Flash 1017 EXL3 2.5bpw (1M, Vision, $0.2548/$0.98)',
+    value: 'bf16/deepseek-v4.1-flash-1017-exl3-2.5bpw',
+  },
+  {
+    name: 'Qwen4 35B-A3B (1M, Vision, $0.058/$0.34)',
+    value: 'qwen/qwen4-35b-a3b-uncensored',
+  },
+  {
+    name: 'GLM-5.3 Flash Vision (1M, Vision, $0.30/$1.12)',
+    value: 'zai-org/glm-5.3-flash-uncensored',
+  },
+  {
+    name: 'GLM-5.3 Flagship (1M, $1.35/$4.20)',
+    value: 'zai-org/glm-5.3-uncensored',
+  },
+  {
+    name: 'Kimi K3.1 Pro (1M, Vision, $1.95/$6.90)',
+    value: 'moonshotai/kimi-k3.1-pro-uncensored',
+  },
+  {
+    name: 'bf16/auto (Smart Router — Balanced)',
+    value: 'bf16/auto',
+  },
+  {
+    name: 'bf16/auto:fast (Smart Router — Fast)',
+    value: 'bf16/auto:fast',
+  },
+  {
+    name: 'bf16/auto:coding (Smart Router — Coding)',
+    value: 'bf16/auto:coding',
+  },
+  {
+    name: 'bf16/auto:reasoning (Smart Router — Reasoning)',
+    value: 'bf16/auto:reasoning',
+  },
+];
+
+interface LiveModelItem {
+  id?: string;
+  name?: string;
+  context_length?: number;
+  bf16?: {
+    display_name?: string;
+    pricing_usd_per_1m?: {
+      input?: string;
+      output?: string;
+    };
+  };
+}
 
 export class Bf16 implements INodeType {
   description: INodeTypeDescription = {
@@ -47,43 +109,18 @@ export class Bf16 implements INodeType {
         default: 'chatCompletion',
       },
       {
-        displayName: 'Model',
+        displayName: 'Model Name or ID',
         name: 'model',
         type: 'options',
+        description:
+          'Choose from the live /v1/models catalog, or specify a model ID using an expression',
+        typeOptions: {
+          loadOptionsMethod: 'getModels',
+        },
         displayOptions: {
           show: { operation: ['chatCompletion'] },
         },
-        options: [
-          {
-            name: 'DeepSeek V4.1 Flash Fast (1M)',
-            value: 'deepseek/deepseek-v4.1-flash-uncensored-fast',
-          },
-          {
-            name: 'DeepSeek V4.1 Flash (1M)',
-            value: 'deepseek/deepseek-v4.1-flash-uncensored',
-          },
-          {
-            name: 'DeepSeek V4.1 Flash 1017 EXL3 (524K)',
-            value: 'bf16/deepseek-v4.1-flash-1017-exl3-2.5bpw',
-          },
-          {
-            name: 'GLM-5.3 Flash (1M, Vision)',
-            value: 'zai-org/glm-5.3-flash-uncensored',
-          },
-          {
-            name: 'GLM-5.3 (1M)',
-            value: 'zai-org/glm-5.3-uncensored',
-          },
-          {
-            name: 'Kimi K3.1 Pro (1M, Vision)',
-            value: 'moonshotai/kimi-k3.1-pro-uncensored',
-          },
-          {
-            name: 'bf16/auto:coding (Smart Router)',
-            value: 'bf16/auto:coding',
-          },
-        ],
-        default: 'deepseek/deepseek-v4.1-flash-uncensored-fast',
+        default: 'deepseek/deepseek-v4.1-flash-uncensored',
       },
       {
         displayName: 'System Prompt',
@@ -140,11 +177,56 @@ export class Bf16 implements INodeType {
     ],
   };
 
+  methods = {
+    loadOptions: {
+      async getModels(
+        this: ILoadOptionsFunctions
+      ): Promise<INodePropertyOptions[]> {
+        try {
+          const credentials = await this.getCredentials('bf16Api').catch(
+            () => null
+          );
+          const baseUrl = String(
+            credentials?.baseUrl || 'https://api.bf16.ai/v1'
+          ).replace(/\/$/, '');
+          const res = (await this.helpers.httpRequest({
+            method: 'GET',
+            url: `${baseUrl}/models`,
+            json: true,
+          })) as { data?: LiveModelItem[] };
+          const items = Array.isArray(res?.data) ? res.data : [];
+          if (items.length === 0) return FALLBACK_MODEL_OPTIONS;
+          const concrete = items.filter(
+            (m) => m.id && !m.id.startsWith('bf16/auto')
+          );
+          const routers = items.filter(
+            (m) => m.id && m.id.startsWith('bf16/auto')
+          );
+          return [...concrete, ...routers].map((m) => {
+            const id = String(m.id);
+            const display = m.bf16?.display_name || m.name || id;
+            const p = m.bf16?.pricing_usd_per_1m;
+            const priceTag =
+              p?.input && p?.output ? ` ($${p.input}/$${p.output})` : '';
+            return {
+              name: `${display}${priceTag}`,
+              value: id,
+            };
+          });
+        } catch {
+          return FALLBACK_MODEL_OPTIONS;
+        }
+      },
+    },
+  };
+
   async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
     const items = this.getInputData();
     const returnData: INodeExecutionData[] = [];
     const credentials = await this.getCredentials('bf16Api');
-    const baseUrl = String(credentials.baseUrl || 'https://api.bf16.ai/v1').replace(/\/$/, '');
+    const baseUrl = String(
+      credentials.baseUrl || 'https://api.bf16.ai/v1'
+    ).replace(/\/$/, '');
 
     for (let i = 0; i < items.length; i++) {
       const operation = this.getNodeParameter('operation', i) as string;
