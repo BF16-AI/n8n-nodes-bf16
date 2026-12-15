@@ -58,6 +58,7 @@ interface LiveModelItem {
   id?: string;
   name?: string;
   context_length?: number;
+  max_output_tokens?: number;
   bf16?: {
     display_name?: string;
     pricing_usd_per_1m?: {
@@ -65,6 +66,70 @@ interface LiveModelItem {
       output?: string;
     };
   };
+}
+
+interface CliManifestModelItem {
+  id?: string;
+  name?: string;
+  is_router?: boolean;
+  context_window?: number;
+  max_output_tokens?: number;
+  pricing_per_million?: {
+    input?: number;
+    cached_input?: number;
+    output?: number;
+  } | null;
+}
+
+interface CliManifestPayload {
+  schema_version?: number;
+  models?: CliManifestModelItem[];
+}
+
+const MANIFEST_CACHE_TTL_MS = 5 * 60 * 1000;
+const manifestOptionsCache = new Map<
+  string,
+  { options: INodePropertyOptions[]; fetchedAt: number }
+>();
+
+function formatContextTag(tokens?: number): string {
+  if (!tokens || !Number.isFinite(tokens)) return '';
+  if (tokens >= 1_000_000) {
+    const m = tokens / 1_048_576;
+    return Number.isInteger(m) ? `${m}M` : `${(tokens / 1_000_000).toFixed(1)}M`;
+  }
+  return `${Math.round(tokens / 1024)}K`;
+}
+
+export function formatManifestModelOptions(
+  manifest: CliManifestPayload | null | undefined
+): INodePropertyOptions[] {
+  const items = Array.isArray(manifest?.models) ? manifest.models : [];
+  if (items.length === 0) return [];
+  const concrete = items.filter(
+    (m) => m.id && !m.is_router && !m.id.startsWith('bf16/auto')
+  );
+  const routers = items.filter(
+    (m) => m.id && (m.is_router || m.id.startsWith('bf16/auto'))
+  );
+  return [...concrete, ...routers].map((m) => {
+    const id = String(m.id);
+    const display = m.name || id;
+    const parts: string[] = [];
+    const ctxTag = formatContextTag(m.context_window);
+    if (ctxTag) parts.push(ctxTag);
+    if (m.max_output_tokens) {
+      parts.push(`${Math.round(m.max_output_tokens / 1024)}K out`);
+    }
+    const p = m.pricing_per_million;
+    if (p && typeof p.input === 'number' && typeof p.output === 'number') {
+      parts.push(`$${p.input}/$${p.output}`);
+    }
+    return {
+      name: parts.length > 0 ? `${display} (${parts.join(', ')})` : display,
+      value: id,
+    };
+  });
 }
 
 export class Bf16 implements INodeType {
@@ -113,7 +178,7 @@ export class Bf16 implements INodeType {
         name: 'model',
         type: 'options',
         description:
-          'Choose from the live /v1/models catalog, or specify a model ID using an expression',
+          'Choose from the live /v1/cli-manifest.json catalog, or specify a model ID using an expression',
         typeOptions: {
           loadOptionsMethod: 'getModels',
         },
@@ -189,9 +254,37 @@ export class Bf16 implements INodeType {
           const baseUrl = String(
             credentials?.baseUrl || 'https://api.bf16.ai/v1'
           ).replace(/\/$/, '');
+
+          const cached = manifestOptionsCache.get(baseUrl);
+          if (cached && Date.now() - cached.fetchedAt < MANIFEST_CACHE_TTL_MS) {
+            return cached.options;
+          }
+
+          // 1. Primary: fetch edge-cached /v1/cli-manifest.json (3s timeout)
+          try {
+            const manifest = (await this.helpers.httpRequest({
+              method: 'GET',
+              url: `${baseUrl}/cli-manifest.json`,
+              timeout: 3000,
+              json: true,
+            })) as CliManifestPayload;
+            const manifestOpts = formatManifestModelOptions(manifest);
+            if (manifestOpts.length > 0) {
+              manifestOptionsCache.set(baseUrl, {
+                options: manifestOpts,
+                fetchedAt: Date.now(),
+              });
+              return manifestOpts;
+            }
+          } catch {
+            // Silent fallback to /v1/models below
+          }
+
+          // 2. Fallback: fetch /v1/models (3s timeout)
           const res = (await this.helpers.httpRequest({
             method: 'GET',
             url: `${baseUrl}/models`,
+            timeout: 3000,
             json: true,
           })) as { data?: LiveModelItem[] };
           const items = Array.isArray(res?.data) ? res.data : [];
@@ -202,7 +295,7 @@ export class Bf16 implements INodeType {
           const routers = items.filter(
             (m) => m.id && m.id.startsWith('bf16/auto')
           );
-          return [...concrete, ...routers].map((m) => {
+          const options = [...concrete, ...routers].map((m) => {
             const id = String(m.id);
             const display = m.bf16?.display_name || m.name || id;
             const p = m.bf16?.pricing_usd_per_1m;
@@ -213,6 +306,11 @@ export class Bf16 implements INodeType {
               value: id,
             };
           });
+          manifestOptionsCache.set(baseUrl, {
+            options,
+            fetchedAt: Date.now(),
+          });
+          return options;
         } catch {
           return FALLBACK_MODEL_OPTIONS;
         }
