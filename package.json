@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-bf16",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "n8n community node for bf16.ai — 1M-context uncensored LLM APIs with dynamic /v1/cli-manifest.json discovery, prompt caching, and strict Zero Data Retention",
   "keywords": [
     "n8n-community-node-package",

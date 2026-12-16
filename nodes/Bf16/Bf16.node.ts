@@ -13,12 +13,8 @@ const FALLBACK_MODEL_OPTIONS: INodePropertyOptions[] = [
     value: 'deepseek/deepseek-v4.1-flash-uncensored',
   },
   {
-    name: 'DeepSeek V4.1 Flash Fast (1M, Vision, $0.28/$1.12)',
+    name: 'DeepSeek V4.1 Flash 1214 Fast (1M, ~200+ tok/s, Vision, $0.28/$1.12)',
     value: 'deepseek/deepseek-v4.1-flash-uncensored-fast',
-  },
-  {
-    name: 'DeepSeek V4.1 Flash 1017 EXL3 2.5bpw (1M, Vision, $0.2548/$0.98)',
-    value: 'bf16/deepseek-v4.1-flash-1017-exl3-2.5bpw',
   },
   {
     name: 'Qwen4 35B-A3B (1M, Vision, $0.058/$0.34)',
