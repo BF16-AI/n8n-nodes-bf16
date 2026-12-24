@@ -1,6 +1,6 @@
 # n8n-nodes-bf16
 
-Official [n8n](https://n8n.io) community node for [bf16.ai](https://bf16.ai) — 1M-context uncensored open-weight LLMs (DeepSeek V4.1 Flash 1214, Qwen4 35B-A3B, GLM-5.3, GLM-5.3 Flash, Kimi K3.1 Pro) with live `/v1/models` dropdown discovery, prompt caching, JSON output mode, and strict Zero Data Retention (ZDR).
+Official [n8n](https://n8n.io) community node for [bf16.ai](https://bf16.ai) — 1M-context uncensored open-weight LLMs (DeepSeek V4.1 Flash 1214, Qwen4 35B-A3B, GLM-5.3, GLM-5.3 Flash, GLM-5.4, Kimi K3.1 Pro) with live `/v1/models` dropdown discovery, prompt caching, JSON output mode, and strict Zero Data Retention (ZDR).
 
 ## Installation
 
