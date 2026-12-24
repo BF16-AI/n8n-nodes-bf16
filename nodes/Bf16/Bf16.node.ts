@@ -29,6 +29,10 @@ const FALLBACK_MODEL_OPTIONS: INodePropertyOptions[] = [
     value: 'zai-org/glm-5.3-uncensored',
   },
   {
+    name: 'GLM-5.4 (1M, Vision, slower than GLM-5.3, $2.00/$4.40)',
+    value: 'zai-org/glm-5.4-uncensored',
+  },
+  {
     name: 'Kimi K3.1 Pro (1M, Vision, $1.95/$6.90)',
     value: 'moonshotai/kimi-k3.1-pro-uncensored',
   },
