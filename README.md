@@ -12,7 +12,7 @@ n8n-nodes-bf16
 
 ## Credentials
 
-Create an API key at [bf16.ai/dashboard/keys](https://bf16.ai/dashboard/keys) ($0.20 free starter credit). Credential testing runs against `GET https://api.bf16.ai/v1/models` at zero token cost.
+Create an API key at [bf16.ai/dashboard/keys](https://bf16.ai/dashboard/keys). Eligible new accounts get $0.20 in trial credit. Credential testing runs against `GET https://api.bf16.ai/v1/models` at zero token cost.
 
 ## Operations
 
