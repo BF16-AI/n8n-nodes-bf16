@@ -9,11 +9,11 @@ import type {
 
 const FALLBACK_MODEL_OPTIONS: INodePropertyOptions[] = [
   {
-    name: 'DeepSeek V4.1 Flash 1214 (1M, Vision, $0.14/$0.55)',
+    name: 'DeepSeek V4.1 Flash 1214 (1M, Vision, $0.0765/$0.342)',
     value: 'deepseek/deepseek-v4.1-flash-uncensored',
   },
   {
-    name: 'DeepSeek V4.1 Flash 1214 Fast (1M, ~200+ tok/s, Vision, $0.28/$1.12)',
+    name: 'DeepSeek V4.1 Flash 1214 Fast (1M, ~200+ tok/s, Vision, $0.108/$0.405)',
     value: 'deepseek/deepseek-v4.1-flash-uncensored-fast',
   },
   {
